@@ -25,5 +25,10 @@
     "nodemon": "^3.1.10",
     "ts-node": "^10.9.2",
     "typescript": "^5.9.2"
+  },
+  "resolutions": {
+    "**/nodemon/minimatch": "^11.0.8",
+    "effect": "^3.22.1",
+    "deepmerge-ts": "^8.0.0"
   }
 }

@@ -11,8 +11,8 @@
   },
   "dependencies": {
     "@monaco-editor/react": "^4.7.0",
-    "monaco-editor": "^0.54.0",
-    "next": "15.5.7",
+    "monaco-editor": "^0.55.1",
+    "next": "15.5.29",
     "react": "19.1.0",
     "react-dom": "19.1.0",
     "shared": "file:../shared",
@@ -29,8 +29,11 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "15.5.3",
+    "eslint-config-next": "15.5.29",
     "tailwindcss": "^4",
     "typescript": "^5"
+  },
+  "resolutions": {
+    "**/next/postcss": "^8.5.18"
   }
 }
