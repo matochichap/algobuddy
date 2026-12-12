@@ -89,6 +89,13 @@ docker compose build --no-cache
 docker compose up
 ```
 
+## Publishing images (GitHub Actions)
+- `.github/workflows/publish.yml` builds and pushes the private images `ghcr.io/matochichap/algobuddy-<service>`, tagged `sha-<short sha>` and `latest`, on every push to `master`
+- Only services whose own folder or `shared/` changed since the last successful run are rebuilt (`.github/scripts/changed-services.sh`); a change to `shared/` rebuilds every service
+- A manual run (Actions > Publish images > Run workflow) always rebuilds every service
+- The UI needs the repository secret `API_GATEWAY_BASE_URL`; `PISTON_API_BASE_URL` is an optional repository variable (default `https://emkc.org`)
+- A privacy guard refuses to push if an image is public; never make the GHCR packages public
+
 ## Cloud Deployment
 - GCP Cloud Run was used for deployment
 - There is a cloudbuild.yaml file for GCP Cloud Build to automate builds and deployments for each microservice
