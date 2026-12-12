@@ -1,0 +1,99 @@
+name: Publish images
+
+on:
+  push:
+    branches: [master]
+  # Manual run on master: always builds and pushes every image.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # A push to master builds only the services whose image files (their own folder or shared/)
+  # changed since the last commit this workflow succeeded on, so a failed run's changes are still
+  # built by the next one. Docs- or workflow-only pushes skip.
+  changes:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      services: ${{ steps.diff.outputs.services }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            .github/scripts/changed-services.sh >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          base="$(gh run list --workflow publish.yml --branch master --status success --limit 1 \
+            --json headSha --jq '.[0].headSha // ""')"
+          .github/scripts/changed-services.sh "$base" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: changes
+    if: needs.changes.outputs.services != '[]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.changes.outputs.services) }}
+    env:
+      IMAGE: matochichap/algobuddy-${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v7
+      # The images must stay private: if an anonymous pull works, push nothing.
+      - name: Privacy guard
+        run: .github/scripts/check-image-private.sh "$IMAGE"
+      # The UI bakes the API gateway's address into its bundle, so it can't be built without it.
+      - name: Check UI build settings
+        if: matrix.service == 'ui'
+        env:
+          API_GATEWAY_BASE_URL: ${{ secrets.API_GATEWAY_BASE_URL }}
+        run: |
+          if [ -z "$API_GATEWAY_BASE_URL" ]; then
+            echo "Repository secret API_GATEWAY_BASE_URL is not set; refusing to build the UI." >&2
+            exit 1
+          fi
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/setup-buildx-action@v4
+      # Tags sha-<short sha> and latest; labels include org.opencontainers.image.source,
+      # which links the package to this repo.
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ env.IMAGE }}
+          tags: |
+            type=sha
+            type=raw,value=latest
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ${{ matrix.service }}/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          # Only the UI's Dockerfile reads these; the other services ignore them.
+          build-args: |
+            NEXT_PUBLIC_USER_SERVICE_BASE_URL=${{ secrets.API_GATEWAY_BASE_URL }}
+            NEXT_PUBLIC_MATCHING_SERVICE_BASE_URL=${{ secrets.API_GATEWAY_BASE_URL }}
+            NEXT_PUBLIC_QUESTION_SERVICE_BASE_URL=${{ secrets.API_GATEWAY_BASE_URL }}
+            NEXT_PUBLIC_COLLABORATION_SERVICE_BASE_URL=${{ secrets.API_GATEWAY_BASE_URL }}
+            NEXT_PUBLIC_PISTON_API_BASE_URL=${{ vars.PISTON_API_BASE_URL || 'https://emkc.org' }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,scope=${{ matrix.service }},mode=max
